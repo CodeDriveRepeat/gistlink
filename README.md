@@ -520,3 +520,5 @@ covered by `tests/test_ccsds.py`.
 MIT License with an attribution requirement: any use, distribution or
 derivative work must include a clear and prominent attribution to the original
 creator, visible to end users. See [LICENSE](LICENSE) for the full text.
+
+[View this repository on GitDiagram](https://gitdiagram.com/CodeDriveRepeat/gistlink)
