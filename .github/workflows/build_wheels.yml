@@ -35,7 +35,13 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: auto
-          args: --release --manifest-path gistlink_native/Cargo.toml --out dist
+          args: --release --locked --manifest-path gistlink_native/Cargo.toml --out dist
+      - name: Exercise the built wheel
+        run: |
+          python -m pip install pytest reedsolo zstandard numpy
+          python -c "import glob, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-deps', *glob.glob('dist/*.whl')])"
+          python -c "import gistlink_native as n; assert hasattr(n, 'decompress_text')"
+          python -m pytest tests/ -q
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.target }}
@@ -50,6 +56,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.22.2
+      - run: cargo audit --file gistlink_native/Cargo.lock
       - run: python -m pip install build maturin twine
       - run: python -m build
       - run: maturin sdist --manifest-path gistlink_native/Cargo.toml --out dist

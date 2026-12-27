@@ -1,6 +1,5 @@
 # Rust / Cargo build artifacts
 gistlink_native/target/
-gistlink_native/Cargo.lock
 
 # GistLink .gitignore
 

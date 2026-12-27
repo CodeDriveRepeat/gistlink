@@ -38,7 +38,7 @@ jobs:
       - name: Build and install Rust extension
         run: |
           cd gistlink_native
-          maturin build --release --out ../dist
+          maturin build --release --locked --out ../dist
           pip install ../dist/*.whl
 
       - name: Lint with flake8
@@ -95,7 +95,7 @@ jobs:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
       - run: python -m pip install pytest reedsolo zstandard numpy maturin
-      - run: maturin build --release --manifest-path gistlink_native/Cargo.toml --out dist
+      - run: maturin build --release --locked --manifest-path gistlink_native/Cargo.toml --out dist
       - run: python -c "import glob, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', *glob.glob('dist/*.whl')])"
       - run: python -m pytest tests/ -q
       - run: python -c "import gistlink_native as n; assert hasattr(n, 'decompress_text')"
@@ -112,3 +112,13 @@ jobs:
       - run: python -m pip install pytest numpy pycodec2==4.1.1 spacepackets==0.32.0 zstandard reedsolo
       - run: python -c "import ctypes.util, pycodec2.pycodec2, spacepackets; assert ctypes.util.find_library('fec')"
       - run: python -m pytest tests/test_gates.py -q -k 'codec2 or independent_ccsds or libfec'
+
+  rust-audit:
+    name: Rust dependency advisories
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.22.2
+      - run: cargo audit --file gistlink_native/Cargo.lock

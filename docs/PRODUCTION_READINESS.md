@@ -55,9 +55,9 @@ These conditions are not claims of operational qualification.
 ## Evidence
 
 - Python 3.12/Linux with native extension, Reed-Solomon, dictionaries, zstd and
-  NumPy, Codec2, spacepackets and libfec: **395 passed, none skipped**, including real Codec2 and libfec. Expected fallback
+  NumPy, Codec2, spacepackets and libfec: **396 passed, none skipped**, including real Codec2 and libfec. Expected fallback
   warnings cover non-UTF-8 text hints.
-- Python core without those extras: **321 passed, 60 skipped** (optional paths).
+- Python core without those extras: **322 passed, 60 skipped** (optional paths).
 - `flake8 gistlink/ tests/ benchmarks/ --config=setup.cfg`: passed.
 - `actionlint` on all workflows: passed.
 - `examples/usage.py`: completed successfully with the native extension.
@@ -68,8 +68,12 @@ These conditions are not claims of operational qualification.
   `twine check --strict`. The native Linux wheel built here targets manylinux
   2.34; the release workflow uses maturin's manylinux builder for portability.
 - Advisory check of tested runtime versions reedsolo 1.7.0, zstandard 0.26.0,
-  zstd 1.5.7.2 and NumPy 2.5.5: no known vulnerabilities reported. This does not
-  cover every allowed version, Codec2 or the Rust dependency graph.
+  NumPy 2.5.5 and pycodec2 4.1.1: no known vulnerabilities reported.
+- RustSec auditing identified advisories in the old zstd dependency chain. The
+  native lockfile now resolves zstd 0.13.6, zstd-safe 7.4.2 and zstd-sys
+  2.2.1 (zstd 1.6.0); a follow-up `cargo audit` reported no advisories. The
+  lockfile is committed, builds use `--locked`, and CI repeats the audit.
+  Advisory checks cover these snapshots, not every allowed future version.
 - Chromium at 1440, 768, 390 and 320 pixel widths: no horizontal overflow or
   JavaScript errors; internal anchors and 0/40/100% loss controls passed.
   Screenshots inspected. The probability illustration is explicitly labelled,

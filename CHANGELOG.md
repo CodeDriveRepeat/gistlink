@@ -6,6 +6,8 @@
   write-through replacement, strict CLI startup and protected key-file input.
 - Exercise real Codec2, an independent CCSDS parser and native libfec correction;
   add Windows/macOS runtime CI and a Linux voice/interoperability acceptance job.
+- Upgrade and lock the Rust zstd dependency chain after RustSec findings;
+  build with `--locked` and audit dependencies in CI.
 - Configure PyPI trusted publishing and document external account registration,
   target qualification, provisioning and recovery requirements.
 
