@@ -122,3 +122,20 @@ jobs:
         with:
           tool: cargo-audit@0.22.2
       - run: cargo audit --file gistlink_native/Cargo.lock
+
+  ground-station:
+    name: GNU Radio / gr-satellites receiver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the distro receiver stack
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnuradio gr-satellites python3-pytest python3-reedsolo
+      - name: Record and require receiver dependencies
+        run: |
+          dpkg-query -W gnuradio gr-satellites python3-reedsolo
+          /usr/bin/python3 -c "from gnuradio import gr; import satellites, reedsolo; print(gr.version(), satellites.__version__)"
+      - name: Qualify clean, correctable and uncorrectable reception
+        run: /usr/bin/python3 -m pytest tests/test_ground_station.py -v --tb=short
