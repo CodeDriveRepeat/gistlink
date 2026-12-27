@@ -1,3 +1,4 @@
+from .limits import DecodeLimitError
 from .codec import (
     header_redundancy_for,
     pack_message,
@@ -23,6 +24,7 @@ from .commands import (  # noqa: F401
 __all__ = [
     # Commanding: authentication and anti-replay
     "CommandAuthError",
+    "DecodeLimitError",
     "CommandSequencer",
     "PersistentReplayGuard",
     "ReplayGuard",

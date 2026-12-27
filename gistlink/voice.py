@@ -7,6 +7,8 @@ import struct
 import wave
 from typing import List
 
+from .limits import MAX_OUTPUT_BYTES, check_size
+
 FRAME_MS = 20
 FS = 8000
 FRAME_SAMPLES = int(FS * FRAME_MS / 1000)
@@ -262,6 +264,9 @@ def decode_bitstream_to_wav(data: bytes, out_path: str) -> None:
 
     nframes = int.from_bytes(data[3:7], "little")
     nbits = int.from_bytes(data[7:11], "little")
+    check_size(nframes * FRAME_SAMPLES * 2, MAX_OUTPUT_BYTES)
+    if nbits != nframes * BITS_PER_FRAME or (nbits + 7) // 8 != len(data) - 11:
+        raise ValueError("voice frame/bit count does not match payload")
     bits = _unpack_bits(data[11:], nbits)
 
     samples: List[int] = []

@@ -28,7 +28,7 @@ the comparisons include the cases where GistLink loses.
 
 **Website**: [codedriverepeat.github.io/gistlink](https://codedriverepeat.github.io/gistlink/)
 
-See [deployment security](SECURITY.md) before decoding untrusted traffic or
+See [receiver deployment](docs/DEPLOYMENT.md) and [deployment security](SECURITY.md) before decoding untrusted traffic or
 using the command path with operational hardware.
 
 ## Documentation
@@ -504,8 +504,8 @@ python -m flake8 gistlink/ tests/ benchmarks/ --config=setup.cfg
 
 Tests for optional dependencies skip when those dependencies are absent. CI
 builds the Rust extension and asserts that its fast path is selected, and
-separately runs the core suite without extras. Voice integration still needs
-validation with Codec2 installed.
+separately runs the core suite without extras. A dedicated acceptance job exercises Codec2 and independent CCSDS/libfec
+interoperability; Windows/macOS jobs exercise native runtime and replay state.
 
 Wire-format stability is pinned by `tests/test_vectors.py`, whose Reed-Solomon
 vectors were produced by an independent implementation. CCSDS conformance is

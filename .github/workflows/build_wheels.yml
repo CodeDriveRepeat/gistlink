@@ -64,6 +64,9 @@ jobs:
     name: Publish distributions
     runs-on: ubuntu-latest
     needs: [native, source]
+    environment: pypi
+    permissions:
+      id-token: write
     if: github.event_name == 'release'
     steps:
       - uses: actions/download-artifact@v4
@@ -72,5 +75,4 @@ jobs:
           merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
           packages-dir: dist/

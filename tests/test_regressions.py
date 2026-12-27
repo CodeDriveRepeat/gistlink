@@ -1061,15 +1061,15 @@ class TestPersistentReplayGuard:
         guard = PersistentReplayGuard(path)
         guard.validate(1)
 
-        real_replace = os.replace
+        real_replace = PersistentReplayGuard._replace_state
 
         def failing_replace(src, dst):
             raise OSError("interrupted")
 
-        monkeypatch.setattr("gistlink.commands.os.replace", failing_replace)
+        monkeypatch.setattr(PersistentReplayGuard, "_replace_state", staticmethod(failing_replace))
         with pytest.raises(ReplayStateError):
             guard.validate(2)
-        monkeypatch.setattr("gistlink.commands.os.replace", real_replace)
+        monkeypatch.setattr(PersistentReplayGuard, "_replace_state", staticmethod(real_replace))
         leftovers = list(tmp_path.glob(".gistlink-replay-*"))
         assert leftovers == []
 

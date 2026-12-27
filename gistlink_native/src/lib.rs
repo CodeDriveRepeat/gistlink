@@ -3,11 +3,35 @@ use pyo3::exceptions::PyValueError;
 use pyo3::types::PyBytes;
 use pyo3::Py;
 use zstd;
+use std::io::Read;
+
+const MAX_OUTPUT: usize = 16 * 1024 * 1024;
+const MAX_INPUT: usize = 8 * 1024 * 1024;
+
+fn decode_limited(data: &[u8], limit: usize) -> PyResult<Vec<u8>> {
+    if data.len() > MAX_INPUT || limit > MAX_OUTPUT {
+        return Err(PyValueError::new_err("decode size limit exceeded"));
+    }
+    let mut decoder = zstd::stream::read::Decoder::new(data)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    decoder.window_log_max(27)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let mut out = Vec::new();
+    decoder.take((limit + 1) as u64).read_to_end(&mut out)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    if out.len() > limit {
+        return Err(PyValueError::new_err("decode output limit exceeded"));
+    }
+    Ok(out)
+}
 
 /// Compress telemetry data using Q12 quantization and delta encoding with zstd compression
 #[pyfunction]
 #[pyo3(signature = (data, channels))]
 fn compress_telemetry(py: Python, data: &[u8], channels: usize) -> PyResult<Py<PyBytes>> {
+    if data.len() > MAX_OUTPUT {
+        return Err(PyValueError::new_err("input size limit exceeded"));
+    }
     if data.len() % 4 != 0 {
         return Err(PyValueError::new_err("Data length must be multiple of 4 for float32"));
     }
@@ -86,6 +110,9 @@ fn compress_telemetry(py: Python, data: &[u8], channels: usize) -> PyResult<Py<P
 #[pyfunction]
 #[pyo3(signature = (payload_bytes, original_length, channels))]
 fn decompress_telemetry(py: Python, payload_bytes: &[u8], original_length: usize, channels: usize) -> PyResult<Py<PyBytes>> {
+    if original_length > MAX_OUTPUT {
+        return Err(PyValueError::new_err("decode output limit exceeded"));
+    }
     if original_length % 4 != 0 {
         return Err(PyValueError::new_err("Original length must be multiple of 4"));
     }
@@ -100,8 +127,7 @@ fn decompress_telemetry(py: Python, payload_bytes: &[u8], original_length: usize
     }
     
     // Decompress zstd
-    let payload = zstd::decode_all(payload_bytes)
-        .map_err(|e| PyValueError::new_err(format!("zstd decompression failed: {}", e)))?;
+    let payload = decode_limited(payload_bytes, original_length / 2 + channels * 8)?;
     
     let meta_sz = channels * 8;
     let first_sz = channels * 2;
@@ -155,6 +181,9 @@ fn decompress_telemetry(py: Python, payload_bytes: &[u8], original_length: usize
 /// Compress binary float data by reordering bytes and using zstd compression
 #[pyfunction]
 fn compress_binary_float(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
+    if data.len() > MAX_OUTPUT {
+        return Err(PyValueError::new_err("input size limit exceeded"));
+    }
     if data.len() % 4 != 0 {
         return Err(PyValueError::new_err("Data length must be multiple of 4"));
     }
@@ -189,13 +218,15 @@ fn compress_binary_float(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
 #[pyfunction]
 #[pyo3(signature = (payload_bytes, original_length))]
 fn decompress_binary_float(py: Python, payload_bytes: &[u8], original_length: usize) -> PyResult<Py<PyBytes>> {
+    if original_length > MAX_OUTPUT {
+        return Err(PyValueError::new_err("decode output limit exceeded"));
+    }
     if original_length % 4 != 0 {
         return Err(PyValueError::new_err("Original length must be multiple of 4"));
     }
     
     // Decompress zstd
-    let reordered = zstd::decode_all(payload_bytes)
-        .map_err(|e| PyValueError::new_err(format!("zstd decompression failed: {}", e)))?;
+    let reordered = decode_limited(payload_bytes, original_length)?;
     
     let n = original_length / 4;
     if reordered.len() != original_length {
@@ -216,6 +247,9 @@ fn decompress_binary_float(py: Python, payload_bytes: &[u8], original_length: us
 /// Compress text data using abbreviation encoding and zstd compression
 #[pyfunction]
 fn compress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
+    if data.len() > MAX_OUTPUT {
+        return Err(PyValueError::new_err("input size limit exceeded"));
+    }
     let text = std::str::from_utf8(data)
         .map_err(|e| PyValueError::new_err(format!("Invalid UTF-8: {}", e)))?;
     
@@ -293,8 +327,7 @@ fn compress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
 #[pyfunction]
 fn decompress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
     // Decompress zstd first
-    let abbr_bytes = zstd::decode_all(data)
-        .map_err(|e| PyValueError::new_err(format!("zstd decompression failed: {}", e)))?;
+    let abbr_bytes = decode_limited(data, MAX_OUTPUT)?;
     
     let text = std::str::from_utf8(&abbr_bytes)
         .map_err(|e| PyValueError::new_err(format!("Invalid UTF-8 in decompressed data: {}", e)))?;
@@ -351,6 +384,9 @@ fn decompress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
                             _ => base.to_string(),
                         };
                         result.push_str(&restored);
+                        if result.len() > MAX_OUTPUT {
+                            return Err(PyValueError::new_err("decode output limit exceeded"));
+                        }
                         continue;
                     }
                 }
@@ -364,6 +400,9 @@ fn decompress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
             }
         } else {
             result.push(ch);
+        }
+        if result.len() > MAX_OUTPUT {
+            return Err(PyValueError::new_err("decode output limit exceeded"));
         }
     }
     

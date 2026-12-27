@@ -22,6 +22,7 @@ from __future__ import annotations
 import struct
 
 from .crc import crc16_ccitt
+from .limits import MAX_INPUT_BYTES, check_size
 
 ASM_WORD = 0x1ACFFC1D
 ASM = bytes([0x1A, 0xCF, 0xFC, 0x1D])
@@ -321,6 +322,7 @@ def decode_frames(wire: bytes, randomise: bool = True) -> tuple[bytes, dict]:
     """
     if not isinstance(wire, bytes):
         raise TypeError("wire must be bytes")
+    check_size(len(wire), MAX_INPUT_BYTES)
 
     out = bytearray()
     n_frames = 0

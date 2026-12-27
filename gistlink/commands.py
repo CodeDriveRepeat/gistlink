@@ -27,6 +27,7 @@ import hmac
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 
 from .varint import leb128_encode, leb128_decode
 
@@ -70,6 +71,8 @@ class ReplayGuard:
     def _check(self, counter) -> None:
         if counter is None:
             raise CommandAuthError("command carries no counter to check")
+        if type(counter) is not int or not 0 <= counter <= COUNTER_MAX:
+            raise CommandAuthError("counter must be an unsigned 32-bit integer")
         if counter <= self._last:
             raise CommandAuthError(
                 f"replayed or out-of-order command: counter {counter} is not "
@@ -104,11 +107,11 @@ class PersistentReplayGuard(ReplayGuard):
     resetting is exactly the failure this class exists to prevent. Deleting
     the file disables replay protection; treat it as security state.
 
-    Assumes a single writer. Two processes guarding the same link with the
-    same file will race.
+    A sidecar lock serializes state validation and commit across processes.
+    Competing writers fail closed; keep the lock file alongside the state file.
     """
 
-    __slots__ = ("_path", "_link_id")
+    __slots__ = ("_path", "_link_id", "_has_state")
 
     FORMAT_VERSION = 1
 
@@ -118,9 +121,11 @@ class PersistentReplayGuard(ReplayGuard):
         link_id: str = "default",
         require_existing: bool = False,
     ) -> None:
-        self._path = os.fspath(path)
+        self._path = os.path.abspath(os.fsdecode(path))
         self._link_id = str(link_id)
-        super().__init__(self._load(require_existing))
+        with self._locked():
+            super().__init__(self._load(require_existing))
+            self._has_state = os.path.exists(self._path)
 
     @property
     def path(self) -> str:
@@ -175,6 +180,54 @@ class PersistentReplayGuard(ReplayGuard):
             )
         return value
 
+    @contextmanager
+    def _locked(self):
+        directory = os.path.dirname(self._path)
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            os.makedirs(directory, mode=0o700, exist_ok=True)
+            fd = os.open(self._path + ".lock", flags, 0o600)
+        except OSError as exc:
+            raise ReplayStateError(f"cannot open replay lock: {exc}") from exc
+        locked = False
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                if os.fstat(fd).st_size == 0:
+                    os.write(fd, b"0")
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
+            yield
+        except OSError as exc:
+            raise ReplayStateError(f"replay state lock/I/O failed: {exc}") from exc
+        finally:
+            try:
+                if locked:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+
+    def validate(self, counter: int) -> None:
+        with self._locked():
+            self._last = max(self._last, self._load(self._has_state))
+            self._check(counter)
+            self._commit(counter)
+            self._has_state = True
+
     def _commit(self, counter: int) -> None:
         state = self._read_state() or {"version": self.FORMAT_VERSION, "links": {}}
         state.setdefault("version", self.FORMAT_VERSION)
@@ -196,7 +249,7 @@ class PersistentReplayGuard(ReplayGuard):
                     json.dump(state, handle, sort_keys=True)
                     handle.flush()
                     os.fsync(handle.fileno())
-                os.replace(tmp, self._path)
+                self._replace_state(tmp, self._path)
             except BaseException:
                 # Never leave a stray temporary file behind on failure.
                 try:
@@ -212,6 +265,21 @@ class PersistentReplayGuard(ReplayGuard):
                 f"durable record would allow it to be replayed after a "
                 f"restart."
             ) from exc
+
+    @staticmethod
+    def _replace_state(source, destination):
+        if os.name != "nt":
+            os.replace(source, destination)
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        move = kernel.MoveFileExW
+        move.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD)
+        move.restype = wintypes.BOOL
+        if not move(source, destination, 0x1 | 0x8):
+            raise ctypes.WinError(ctypes.get_last_error())
 
     @staticmethod
     def _fsync_directory(directory: str) -> None:

@@ -9,6 +9,8 @@ import struct
 import warnings
 import zlib
 
+from .limits import MAX_INPUT_BYTES, check_size, entropy_decode
+
 
 class MissingDictionaryError(ValueError):
     """Raised when a payload names a mission dictionary the receiver lacks."""
@@ -235,14 +237,19 @@ def _text_abbrev_encode(data: bytes) -> bytes:
 
 def _text_abbrev_decode(data: bytes) -> bytes:
     text = data.decode("utf-8")
+    output_size = len(data)
 
     def repl(match: re.Match[str]) -> str:
+        nonlocal output_size
         idx = int(match.group(1), 16)
         flag = int(match.group(2))
         base = _ID_TO_ABBREV.get(idx)
         if base is None:
             return match.group(0)
-        return _apply_case(base, flag)
+        restored = _apply_case(base, flag)
+        output_size += len(restored) - len(match.group(0))
+        check_size(output_size)
+        return restored
 
     restored = re.sub(r"\x1e([0-9a-f]{2})([012])", repl, text)
     return restored.encode("utf-8")
@@ -350,6 +357,11 @@ def _decompress_telemetry(
     payload_bytes: bytes, original_length: int, channels: int, entropy_coder: int
 ) -> bytes:
     """Inverse of _compress_telemetry."""
+    check_size(original_length)
+    if not 1 <= channels <= 255:
+        raise ValueError("invalid telemetry channel count")
+    if original_length == 0 or original_length % (4 * channels):
+        raise ValueError("invalid telemetry output shape")
     if _rust_has("decompress_telemetry") and entropy_coder == ENTROPY_ZSTD:
         try:
             return _ac.decompress_telemetry(payload_bytes, original_length, channels)
@@ -359,22 +371,7 @@ def _decompress_telemetry(
                 UserWarning,
             )
 
-    # Decompress using the appropriate entropy coder
-    if entropy_coder == ENTROPY_LZMA:
-        payload = lzma.decompress(payload_bytes)
-    elif entropy_coder == ENTROPY_ZSTD:
-        try:
-            import zstd
-
-            payload = zstd.decompress(payload_bytes)
-        except ImportError:
-            raise ValueError(
-                "zstd decompression not available - install with: pip install zstd"
-            )
-    else:
-        raise ValueError(
-            f"Unsupported entropy coder for telemetry: 0x{entropy_coder:02X}"
-        )
+    payload = entropy_decode(payload_bytes, entropy_coder)
 
     n_floats = original_length // 4
     n_samples = n_floats // channels
@@ -491,9 +488,18 @@ def _decompress_voice(payload_bytes: bytes) -> bytes:
             "Install with: pip install pycodec2"
         ) from exc
 
-    voice_bps, _n_frames, n_orig = struct.unpack_from(">HII", payload_bytes)
+    if len(payload_bytes) < 10:
+        raise ValueError("truncated Codec2 header")
+    voice_bps, n_frames, n_orig = struct.unpack_from(">HII", payload_bytes)
     c2_bytes = payload_bytes[10:]
+    if voice_bps not in {700, 1200, 1300, 1400, 1600, 2400, 3200}:
+        raise ValueError("unsupported Codec2 bitrate")
     c2 = Codec2(voice_bps)
+    if len(c2_bytes) != n_frames * c2.bytes_per_frame():
+        raise ValueError("Codec2 frame count does not match payload")
+    check_size(n_frames * c2.samples_per_frame() * 2)
+    if not 0 < n_orig <= n_frames * c2.samples_per_frame():
+        raise ValueError("invalid Codec2 sample count")
     dec = c2.decode(c2_bytes)
     raw_pcm = dec[:n_orig].astype(np.int16)
     return raw_pcm.tobytes()
@@ -533,6 +539,9 @@ def _decompress_binary_float(
     payload_bytes: bytes, original_length: int, entropy_coder: int
 ) -> bytes:
     """Inverse of float byte-reorder."""
+    check_size(original_length)
+    if original_length % 4:
+        raise ValueError("binary float length must be a multiple of 4")
     if _rust_has("decompress_binary_float") and entropy_coder == ENTROPY_ZSTD:
         try:
             return _ac.decompress_binary_float(payload_bytes, original_length)
@@ -542,22 +551,7 @@ def _decompress_binary_float(
                 UserWarning,
             )
 
-    # Decompress using the appropriate entropy coder
-    if entropy_coder == ENTROPY_LZMA:
-        reordered = lzma.decompress(payload_bytes)
-    elif entropy_coder == ENTROPY_ZSTD:
-        try:
-            import zstd
-
-            reordered = zstd.decompress(payload_bytes)
-        except ImportError:
-            raise ValueError(
-                "zstd decompression not available - install with: pip install zstd"
-            )
-    else:
-        raise ValueError(
-            f"Unsupported entropy coder for binary float: 0x{entropy_coder:02X}"
-        )
+    reordered = entropy_decode(payload_bytes, entropy_coder)
 
     n = original_length // 4
     out = bytearray(original_length)
@@ -589,6 +583,7 @@ def compress(
     if not isinstance(data, bytes):
         raise TypeError("data must be bytes")
 
+    check_size(len(data))
     if len(data) > MAX_ORIGINAL_SIZE:
         raise ValueError(
             f"input too large for container header: {len(data)} bytes "
@@ -718,7 +713,11 @@ def decompress(data: bytes, dictionaries=None) -> bytes:
     payload that names a dictionary the registry lacks raises with the id, so
     the operator knows which artifact to fetch.
     """
+    check_size(len(data), MAX_INPUT_BYTES)
     _version, tid, orig_len, channels, entropy_coder, payload = _parse_header(data)
+    check_size(orig_len)
+    if _version == 2 and orig_len >= 0xFFFF:
+        raise ValueError("legacy container v2 length was truncated; re-compress the source")
 
     if tid == TRANSFORM_ZSTD_DICT:
         from .dictionary import DictionaryRegistry, frame_dict_id
@@ -734,18 +733,8 @@ def decompress(data: bytes, dictionaries=None) -> bytes:
             return _verify_length(out, orig_len, _version, "ZSTD_DICT")
         return out
 
-    def _entropy_decompress(payload: bytes) -> bytes:
-        if entropy_coder == ENTROPY_LZMA:
-            return lzma.decompress(payload)
-        if entropy_coder == ENTROPY_ZLIB:
-            return zlib.decompress(payload)
-        if entropy_coder == ENTROPY_ZSTD:
-            import zstd
-
-            return zstd.decompress(payload)
-        if entropy_coder == ENTROPY_NONE:
-            return payload
-        raise ValueError(f"Unknown entropy coder: 0x{entropy_coder:02X}")
+    def _entropy_decompress(payload):
+        return entropy_decode(payload, entropy_coder)
 
     if tid == TRANSFORM_PASSTHROUGH:
         out = _entropy_decompress(payload)

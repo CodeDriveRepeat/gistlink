@@ -31,6 +31,8 @@ gistlink[rs]``.
 
 from __future__ import annotations
 
+from .limits import MAX_INPUT_BYTES, check_size
+
 try:
     import reedsolo
 except ImportError as _exc:  # pragma: no cover - exercised by the extras test
@@ -141,6 +143,7 @@ def decode_stream(rs_stream: bytes, e: int = 16) -> tuple[bytes, int, int]:
     """
     if not isinstance(rs_stream, bytes):
         raise TypeError("rs_stream must be bytes")
+    check_size(len(rs_stream), MAX_INPUT_BYTES)
     if e not in (8, 16):
         raise ValueError("e must be 8 or 16")
     if len(rs_stream) == 0:
@@ -318,6 +321,7 @@ def decode_codeblocks(
     Returns ``(data, stats)`` where stats reports blocks seen, symbols
     corrected, and blocks that exceeded the correction capability.
     """
+    check_size(len(stream), MAX_INPUT_BYTES)
     _data_size, block_size = codeblock_sizes(k, interleave)
     out = bytearray()
     n_blocks = 0

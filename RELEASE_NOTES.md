@@ -131,11 +131,10 @@ files are replaced atomically only after a successful write.
 Read these before relying on it. Also read [SECURITY.md](SECURITY.md): untrusted
 decoding requires process-level memory and CPU limits.
 
-1. **No ground-station interop test has been run.** CCSDS conformance is
-   verified against the published standards, the libfec parameters, and an
-   independent implementation of the generator polynomial. Nothing here has
-   been decoded by an actual COSMOS, OpenMCT or gr-satellites receiver. That
-   loopback is the first thing to do before an operational deployment.
+1. **Software-layer interoperability is tested**, including independent
+   space-packet parsing and native libfec CCSDS correction. A full COSMOS,
+   OpenMCT or gr-satellites receiver/radio loopback has not been qualified.
+   Test the actual ground-station chain before operational deployment.
 2. **CCSDS framing gives transport compatibility, not end-to-end decoding.** A
    ground station will synchronise, derandomise, check the FECF and route by
    APID without custom code. It will not understand the GistLink atoms inside;
@@ -155,11 +154,11 @@ decoding requires process-level memory and CPU limits.
 6. **CRC-32 and CRC-8 detect noise, not tampering.** HMAC on commands is the
    only authentication in the format, and there is no confidentiality at all.
    The HMAC construction has not been reviewed by a third party.
-7. **Replay state is a single-writer file.** `PersistentReplayGuard` assumes
-   one process per link; two guarding the same link with the same file will
-   race. Treat the state file as security state: deleting it disables replay
-   protection.
-8. **Voice needs `pycodec2`**, and those paths are not exercised in CI.
+7. **Replay state is security state.** OS sidecar locks serialize writers.
+   Keep the state and lock on private local storage, use strict loading after
+   provisioning, and follow [recovery procedures](docs/DEPLOYMENT.md).
+8. **Voice needs `pycodec2`**. Codec2 1200/2400 bps paths are now exercised
+   in CI; deployment-specific audio quality and hardware still need validation.
 9. **The Rust extension is not published as a wheel.** Build it with
    `maturin build --release` in `gistlink_native/`. The pure Python path is
    the supported one.

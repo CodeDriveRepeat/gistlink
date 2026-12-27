@@ -1,6 +1,7 @@
 from typing import NamedTuple
 
 from .crc import crc8_j1850
+from .limits import MAX_INPUT_BYTES, check_size
 
 SYNC0 = 0xA5
 SYNC1 = 0xE6
@@ -80,6 +81,7 @@ def parse_atoms(stream: bytes):
     if not isinstance(stream, bytes):
         raise ValueError("stream must be bytes")
 
+    check_size(len(stream), MAX_INPUT_BYTES)
     out = []
     i = 0
     limit = len(stream) - ATOM_SIZE

@@ -113,7 +113,7 @@ need the same file; a receiver without it reports `missing_dictionary`.
 ```python
 from gistlink.commands import CommandSequencer, PersistentReplayGuard
 seq = CommandSequencer()                                    # sender
-guard = PersistentReplayGuard("uplink.json", "sat-1")       # receiver
+guard = PersistentReplayGuard("uplink.json", "sat-1", require_existing=True)       # receiver
 unpack_stream(stream, key=KEY, replay_guard=guard)
 ```
 
@@ -122,7 +122,11 @@ unpack_stream(stream, key=KEY, replay_guard=guard)
 | `PersistentReplayGuard` | yes | real hardware |
 | `ReplayGuard` | no | tests, single-run tools |
 
-CLI: `gistlink unpack cmd.bin --key HEX --replay-state PATH [--link-id ID]`
+CLI: `gistlink unpack cmd.bin --key-file KEY --replay-state PATH [--link-id ID]`
+
+Provision state deliberately before strict startup. Use
+`--initialize-replay-state` only to create a new file/link. See
+[receiver deployment](DEPLOYMENT.md) for protected keys, limits and recovery.
 
 ## Wire cost
 

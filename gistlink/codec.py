@@ -17,6 +17,7 @@ from .commands import (
     decode_cmd_batch,
 )
 from .compress import MissingDictionaryError
+from .limits import DecodeLimitError, MAX_INPUT_BYTES
 from .voice import encode_wav_to_bitstream
 from .dict_update import split_words_from_atoms, make_dict_update_atoms
 from .fountain import lt_encode_blocks, lt_decode_blocks
@@ -608,6 +609,8 @@ def unpack_stream(
     # Input validation
     if not isinstance(stream, bytes):
         raise ValueError("stream must be bytes")
+    if len(stream) > MAX_INPUT_BYTES:
+        return {"error": "input exceeds decode size limit", "complete": False}
     if len(stream) == 0:
         return {"error": "empty stream"}
 
@@ -691,7 +694,10 @@ def unpack_stream(
     decode_error = None
 
     if packets:
-        recovered, frac = lt_decode_blocks(packets, K, symbol_size)
+        try:
+            recovered, frac = lt_decode_blocks(packets, K, symbol_size)
+        except DecodeLimitError as exc:
+            return {"error": str(exc), "complete": False, "gist": gist}
         recovered_fraction = frac
         if recovered is not None:
             payload = b"".join(recovered)[:payload_len]

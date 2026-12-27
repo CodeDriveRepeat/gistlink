@@ -80,3 +80,35 @@ jobs:
       - run: python -m pip install dist/*.whl
       - run: python -m pytest tests/ -q
       - run: gistlink --help
+
+  platform:
+    name: Runtime (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python -m pip install pytest reedsolo zstandard numpy maturin
+      - run: maturin build --release --manifest-path gistlink_native/Cargo.toml --out dist
+      - run: python -c "import glob, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', *glob.glob('dist/*.whl')])"
+      - run: python -m pytest tests/ -q
+      - run: python -c "import gistlink_native as n; assert hasattr(n, 'decompress_text')"
+
+  acceptance:
+    name: Codec2 and independent CCSDS parser
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libcodec2-dev libfec-dev
+      - run: python -m pip install pytest numpy pycodec2==4.1.1 spacepackets==0.32.0 zstandard reedsolo
+      - run: python -c "import ctypes.util, pycodec2.pycodec2, spacepackets; assert ctypes.util.find_library('fec')"
+      - run: python -m pytest tests/test_gates.py -q -k 'codec2 or independent_ccsds or libfec'

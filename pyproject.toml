@@ -50,10 +50,9 @@ voice = ["pycodec2>=4.0", "numpy>=1.24"]
 # gistlink[fast]` fail outright. The extra installs the zstd binding it can
 # actually get; build the extension with maturin (see the README) to add the
 # native path.
-fast = ["zstd>=1.5"]
+fast = ["zstandard>=0.21"]
 all   = [
     "reedsolo>=1.7", "zstandard>=0.21", "pycodec2>=4.0", "numpy>=1.24",
-    "zstd>=1.5",
 ]
 
 [project.urls]

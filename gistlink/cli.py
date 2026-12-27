@@ -3,6 +3,8 @@ import json
 import sys
 import os
 import tempfile
+
+from .limits import MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, check_size
 from .codec import (
     header_redundancy_for,
     pack_message,
@@ -73,10 +75,12 @@ def write_bin(path, b: bytes):
             os.unlink(temporary)
 
 
-def read_bin(path):
+def read_bin(path, limit=MAX_INPUT_BYTES):
     try:
         with open(path, "rb") as f:
-            return f.read()
+            data = f.read(limit + 1)
+            check_size(len(data), limit)
+            return data
     except FileNotFoundError:
         raise FileNotFoundError(f"Input file not found: {path}")
     except Exception as e:
@@ -95,13 +99,33 @@ def cmd_pack(args):
     return 0
 
 
+def _command_key(args):
+    path = getattr(args, "key_file", None)
+    if not path:
+        return bytes.fromhex(args.key) if getattr(args, "key", None) else None
+    if getattr(args, "key", None):
+        raise ValueError("choose --key-file or --key")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+            raise ValueError("key file must be owned by this user with mode 0600")
+        key = handle.read(33)
+    if len(key) != 32:
+        raise ValueError("key file must contain exactly 32 raw bytes")
+    return key
+
+
 def cmd_unpack(args):
     try:
         stream = read_bin(args.input)
-        key = bytes.fromhex(args.key) if getattr(args, "key", None) else None
+        key = _command_key(args)
         guard = None
         if getattr(args, "replay_state", None):
-            guard = PersistentReplayGuard(args.replay_state, args.link_id)
+            guard = PersistentReplayGuard(
+                args.replay_state, args.link_id,
+                require_existing=not args.initialize_replay_state,
+            )
         elif key is not None:
             print(
                 "WARNING: no --replay-state given, so a command already "
@@ -219,7 +243,7 @@ def cmd_unpack_voice(args):
 def cmd_pack_cmd(args):
     try:
         cmd = json.loads(args.json)
-        key = bytes.fromhex(args.key) if args.key else None
+        key = _command_key(args)
         blob = pack_cmd_message(
             cmd, extra_fountain=args.extra, key=key, counter=args.counter
         )
@@ -237,7 +261,7 @@ def cmd_pack_cmd(args):
 def cmd_pack_cmd_batch(args):
     try:
         batch = json.loads(args.json)
-        key = bytes.fromhex(args.key) if args.key else None
+        key = _command_key(args)
         blob = pack_cmd_batch(
             batch, extra_fountain=args.extra, key=key, counter=args.counter
         )
@@ -295,7 +319,7 @@ def _sending_dictionary(path):
 def cmd_pack_file(args):
     """Compress a file with and send it as gist-first atoms."""
     try:
-        data = read_bin(args.input)
+        data = read_bin(args.input, MAX_OUTPUT_BYTES)
         hr = args.header_redundancy
         if hr is None and args.survive_loss is not None:
             hr = header_redundancy_for(args.survive_loss)
@@ -513,10 +537,15 @@ def main(argv=None):
         ),
     )
     p_unpack.add_argument(
+        "--initialize-replay-state", action="store_true",
+        help="explicitly provision a new replay state file or link",
+    )
+    p_unpack.add_argument(
         "--link-id",
         default="default",
         help="which uplink inside the replay state file (default: default)",
     )
+    p_unpack.add_argument("--key-file", help="protected file containing a 32-byte raw key")
     p_unpack.set_defaults(func=cmd_unpack)
 
     p_sim = sub.add_parser("simulate", help="simulate random atom loss")
@@ -760,6 +789,7 @@ def main(argv=None):
         default=0,
         help="anti-replay counter; must increase on every command sent",
     )
+    p_pack_cmd.add_argument("--key-file", help="protected file containing a 32-byte raw key")
     p_pack_cmd.set_defaults(func=cmd_pack_cmd)
 
     p_pack_cmd_batch = sub.add_parser(
@@ -777,6 +807,8 @@ def main(argv=None):
         default=0,
         help="anti-replay counter; must increase on every batch sent",
     )
+    p_pack_cmd_batch.add_argument("--key-file",
+                                  help="protected file containing a 32-byte raw key")
     p_pack_cmd_batch.set_defaults(func=cmd_pack_cmd_batch)
 
     try:

@@ -1,5 +1,7 @@
 import math
 
+from .limits import DecodeBudget, DecodeLimitError, MAX_FOUNTAIN_EDGES
+
 
 class _Xorshift32:
     """
@@ -270,7 +272,7 @@ def _ensure_full_rank(drawn, K, draw):
     return [replacements.get(id(item), item) for item in drawn]
 
 
-def _gaussian_eliminate(equations, solved: dict, symbol_size: int) -> None:
+def _gaussian_eliminate(equations, solved: dict, symbol_size: int, budget=None) -> None:
     """
     Solve the residual system left by peeling, in place, over GF(2).
 
@@ -283,9 +285,11 @@ def _gaussian_eliminate(equations, solved: dict, symbol_size: int) -> None:
 
     Newly recovered blocks are added to ``solved``.
     """
+    budget = budget or DecodeBudget()
     pivots: dict = {}
 
     for indices, value in equations:
+        budget.spend(len(indices))
         cur = set(indices)
         cur_value = value
 
@@ -295,12 +299,14 @@ def _gaussian_eliminate(equations, solved: dict, symbol_size: int) -> None:
         cur -= solved.keys()
 
         while cur:
+            budget.spend(len(cur))
             p = min(cur)
             pivot = pivots.get(p)
             if pivot is None:
                 pivots[p] = (cur, cur_value)
                 break
             p_indices, p_value = pivot
+            budget.spend(len(p_indices))
             cur ^= p_indices
             cur_value ^= p_value
         # An empty `cur` means the packet was linearly dependent: no new
@@ -308,6 +314,7 @@ def _gaussian_eliminate(equations, solved: dict, symbol_size: int) -> None:
 
     for p in sorted(pivots, reverse=True):
         p_indices, p_value = pivots[p]
+        budget.spend(len(p_indices))
         value = p_value
         resolvable = True
         for idx in p_indices:
@@ -323,6 +330,9 @@ def _gaussian_eliminate(equations, solved: dict, symbol_size: int) -> None:
 
 
 def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
+    budget = DecodeBudget()
+    if K > 65535 or symbol_size > 16 or len(packets) > 65535:
+        raise DecodeLimitError("fountain dimensions exceed decode limit")
     if not packets:
         return None, 0.0
     if K <= 0:
@@ -334,7 +344,9 @@ def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
     equations = []
     dist = _robust_soliton(K, c, delta)
 
+    edges = 0
     for packet_seed, reported_degree, data in packets:
+        budget.spend()
         if len(data) != symbol_size:
             continue  # Skip malformed packets
 
@@ -344,6 +356,11 @@ def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
         # Sample degree (must match encoder)
         degree = _sample_degree(dist, packet_rng)
         degree = max(1, min(degree, K))
+
+        edges += degree
+        budget.spend(degree)
+        if edges > MAX_FOUNTAIN_EDGES:
+            raise DecodeLimitError("fountain edge limit exceeded")
 
         # Get same indices as encoder
         indices = packet_rng.sample_indices(K, degree)
@@ -365,6 +382,7 @@ def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
     ready = [eq for eq in equations if len(eq[0]) == 1]
 
     while ready:
+        budget.spend()
         indices, value = ready.pop()
         if len(indices) != 1:
             continue
@@ -374,6 +392,7 @@ def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
         solved[idx] = value
 
         for eq in containing.get(idx, ()):
+            budget.spend()
             if eq[0] is indices or idx not in eq[0]:
                 continue
             eq[0].discard(idx)
@@ -386,7 +405,7 @@ def lt_decode_blocks(packets, K, symbol_size, c=0.1, delta=0.05):
     # behind. Peeling alone stalls whenever the residual graph has no degree-1
     # equation, which wastes packets that are in fact linearly independent.
     if len(solved) < K:
-        _gaussian_eliminate(equations, solved, symbol_size)
+        _gaussian_eliminate(equations, solved, symbol_size, budget)
 
     # Prepare result
     decoded_blocks = [None] * K

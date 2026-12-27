@@ -9,7 +9,8 @@ qualification.
 Suitable for controlled ground tooling and testbed evaluation with the deployment
 controls below. **Not approved for unrestricted untrusted-input services, primary
 flight software, or commanding operational hardware without target qualification.**
-The package now identifies as Beta rather than claiming Production/Stable.
+The package identifies as Beta rather than claiming Production/Stable.
+Code-level gates have been hardened; deployment qualification remains explicit.
 
 ## Findings addressed
 
@@ -30,25 +31,33 @@ failure if any codewords remain uncorrectable. Consumers can still inspect the
 printed best-effort result. Unknown container versions and incorrectly labelled
 entropy coders are rejected rather than guessed.
 
-## Deployment gates still open
+## Gate follow-up
 
-| Gate | Required before use | Owner |
+The follow-up adds receiver resource budgets, interprocess replay-state locking,
+strict CLI state provisioning, protected key-file input, Windows write-through
+state replacement, real Codec2 tests and independent CCSDS/libfec loopbacks.
+See [deployment procedures](DEPLOYMENT.md) for limits, provisioning and recovery.
+
+| Gate | Software status | Deployment condition |
 | --- | --- | --- |
-| Resource exhaustion | Enforce input-size, memory and CPU limits in an isolated decoding process. Decompression and fountain solving do not have universal in-library resource budgets. | Integrator |
-| Replay-state ownership | One writer per file, protected durable state, strict `require_existing=True` after provisioning, and a documented backup/recovery procedure. Windows rename durability is not established by this implementation. | Receiver operator |
-| Transport and command safety | Provide transport confidentiality/authentication as needed; validate key provisioning, command authorization and hardware safety outside the codec. No independent cryptographic assurance is claimed. | Integrator |
-| Interoperability and voice | Run an actual ground-station loopback and Codec2 integration tests on deployment targets. | Maintainer/integrator |
-| Distribution coverage | Validate Windows/macOS wheels and the hosted release matrix before a package release. PyPI credentials/ownership and actual publication were not tested; no release or PyPI upload was requested here. | Maintainer |
+| Resource exhaustion | Input/output/window caps cover Python, dictionaries, Codec2 and native paths. Fountain decoding has edge/work/time budgets. CLI reads and framing decoders cap input before processing. | Hostile-input services must still enforce a total OS process budget, supervisor deadline and bounded concurrency. |
+| Replay-state ownership | OS sidecar locks serialize reload/check/commit, stale instances cannot overwrite newer state, missing live state fails closed, and CLI initialization is explicit. Windows replacement uses `MoveFileExW` with write-through. | Protect directory/key ACLs and validate crash/power-loss behavior on the actual storage. Do not alias state paths or remove a live lock file. |
+| Transport and command safety | Protected `--key-file` input avoids command-line secrets. Provisioning, transport verification, authorization, interlocks and recovery requirements are documented. | The application's transport identity, authorization policy and physical interlocks cannot be qualified without its deployment target. |
+| Interoperability and voice | Codec2 1200/2400 bps pipelines and malformed-frame rejection pass against real Codec2. Packet headers roundtrip through independent `spacepackets`; RS(255,223) codewords and correction of 16 symbol errors interoperate with native libfec. | Full ground-station/radio/demodulator and operational hardware acceptance remain target-specific. |
+| Distribution coverage | Linux, Windows and both macOS architecture builds passed in the initial [distribution run](https://github.com/CodeDriveRepeat/gistlink/actions/runs/52121183667). CI now also runs native runtime tests on Windows/macOS, with a dedicated voice/interoperability job. | PyPI account-side trusted-publisher registration is required for the first upload. No PyPI credentials are configured and `gistlink` has no public distribution as checked on 2026-12-27. |
 
-These are release conditions, not claims of completed validation. See
-[SECURITY.md](../SECURITY.md) and [release limits](../RELEASE_NOTES.md#scope-and-limits).
+Repository-side PyPI trusted publishing is configured with an OIDC-only `pypi`
+environment job. The account owner must register both projects using the exact
+settings in [DEPLOYMENT.md](DEPLOYMENT.md#qualification-and-release); GitHub access
+does not grant PyPI account access. Manual build dispatch does not publish.
+These conditions are not claims of operational qualification.
 
 ## Evidence
 
 - Python 3.12/Linux with native extension, Reed-Solomon, dictionaries, zstd and
-  NumPy: **376 passed, 1 skipped**. The skip requires Codec2. Expected fallback
-  warnings cover non-UTF-8 text hints and legacy telemetry length errors.
-- Python core without those extras: **309 passed, 54 skipped** (optional paths).
+  NumPy, Codec2, spacepackets and libfec: **395 passed, none skipped**, including real Codec2 and libfec. Expected fallback
+  warnings cover non-UTF-8 text hints.
+- Python core without those extras: **321 passed, 60 skipped** (optional paths).
 - `flake8 gistlink/ tests/ benchmarks/ --config=setup.cfg`: passed.
 - `actionlint` on all workflows: passed.
 - `examples/usage.py`: completed successfully with the native extension.

@@ -30,6 +30,8 @@ from __future__ import annotations
 import os
 from typing import Iterable
 
+from .limits import entropy_decode
+
 ENV_VAR = "GISTLINK_DICT"
 
 DEFAULT_DICT_SIZE = 16384
@@ -115,8 +117,7 @@ class MissionDictionary:
         return compressor.compress(data)
 
     def decompress(self, data: bytes) -> bytes:
-        decompressor = _zstd().ZstdDecompressor(dict_data=self._dict)
-        return decompressor.decompress(data)
+        return entropy_decode(data, 2, dictionary=self._dict)
 
     def __repr__(self) -> str:
         label = f" {self._name!r}" if self._name else ""
