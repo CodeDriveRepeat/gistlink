@@ -234,12 +234,6 @@ def _text_abbrev_encode(data: bytes) -> bytes:
 
 
 def _text_abbrev_decode(data: bytes) -> bytes:
-    if _rust_has("decompress_text"):
-        try:
-            return _ac.decompress_text(data)
-        except Exception:
-            pass  # Fall back to Python implementation
-
     text = data.decode("utf-8")
 
     def repl(match: re.Match[str]) -> str:
@@ -689,10 +683,14 @@ def _parse_header(data: bytes) -> tuple[int, int, int, int, int, bytes]:
     version = data[2] >> 4
     if version == COMPRESS_VERSION_COMPACT:
         tid = data[2] & 0x0F
+        if tid != TRANSFORM_ZSTD_DICT:
+            raise ValueError("Compact headers require the dictionary transform")
         # Length and dictionary id both live in the payload itself.
         return version, tid, 0, 0, ENTROPY_ZSTD, data[HEADER_SIZE_V4:]
 
     version = data[2]
+    if version not in (2, 3):
+        raise ValueError(f"Unsupported compressed container version: {version}")
     tid = data[3]
 
     if version >= 3:
@@ -736,81 +734,29 @@ def decompress(data: bytes, dictionaries=None) -> bytes:
             return _verify_length(out, orig_len, _version, "ZSTD_DICT")
         return out
 
-    # Select decompressor based on entropy coder
     def _entropy_decompress(payload: bytes) -> bytes:
-        # Try the indicated entropy coder first
-        try:
-            if entropy_coder == ENTROPY_LZMA:
-                return lzma.decompress(payload)
-            elif entropy_coder == ENTROPY_ZLIB:
-                return zlib.decompress(payload)
-            elif entropy_coder == ENTROPY_ZSTD:
-                import zstd
+        if entropy_coder == ENTROPY_LZMA:
+            return lzma.decompress(payload)
+        if entropy_coder == ENTROPY_ZLIB:
+            return zlib.decompress(payload)
+        if entropy_coder == ENTROPY_ZSTD:
+            import zstd
 
-                return zstd.decompress(payload)
-            elif entropy_coder == 0xFF:
-                # No entropy coding
-                return payload
-            else:
-                raise ValueError(f"Unknown entropy coder: 0x{entropy_coder:02X}")
-        except Exception as e:
-            # If primary coder fails, try alternatives for robustness
-            warning_msg = (
-                f"Primary entropy coder 0x{entropy_coder:02X} failed: {e}, "
-                f"trying alternatives"
-            )
-            warnings.warn(warning_msg, UserWarning)
-
-            # Try other coders in order of preference
-            alternatives = []
-            if entropy_coder != ENTROPY_ZSTD:
-                alternatives.append((ENTROPY_ZSTD, "zstd"))
-            if entropy_coder != ENTROPY_LZMA:
-                alternatives.append((ENTROPY_LZMA, "lzma"))
-            if entropy_coder != ENTROPY_ZLIB:
-                alternatives.append((ENTROPY_ZLIB, "zlib"))
-
-            for alt_coder, alt_name in alternatives:
-                try:
-                    if alt_coder == ENTROPY_LZMA:
-                        return lzma.decompress(payload)
-                    elif alt_coder == ENTROPY_ZLIB:
-                        return zlib.decompress(payload)
-                    elif alt_coder == ENTROPY_ZSTD:
-                        import zstd
-
-                        return zstd.decompress(payload)
-                except Exception:
-                    continue
-
-            # If all alternatives fail, raise the original error
-            raise ValueError(
-                f"All entropy decompression attempts failed, original error: {e}"
-            )
+            return zstd.decompress(payload)
+        if entropy_coder == ENTROPY_NONE:
+            return payload
+        raise ValueError(f"Unknown entropy coder: 0x{entropy_coder:02X}")
 
     if tid == TRANSFORM_PASSTHROUGH:
-        try:
-            return _entropy_decompress(payload)
-        except Exception:
-            return payload
+        out = _entropy_decompress(payload)
+        return _verify_length(out, orig_len, _version, "PASSTHROUGH")
 
     if tid == TRANSFORM_TEXT:
-        # Try Rust decompression first (handles both entropy and abbreviation decoding)
-        if _rust_has("decompress_text"):
-            try:
-                return _ac.decompress_text(payload)
-            except Exception:
-                warnings.warn(
-                    "Rust text decompression failed, falling back to Python",
-                    UserWarning,
-                )
-
-        # Fallback to Python: entropy decompress then abbreviation decode
-        try:
-            plain = _entropy_decompress(payload)
-            return _text_abbrev_decode(plain)
-        except Exception:
-            raise ValueError("TEXT payload decompression failed")
+        if _rust_has("decompress_text") and entropy_coder == ENTROPY_ZSTD:
+            out = _ac.decompress_text(payload)
+        else:
+            out = _text_abbrev_decode(_entropy_decompress(payload))
+        return _verify_length(out, orig_len, _version, "TEXT")
 
     if tid == TRANSFORM_TELEMETRY:
         if channels == 0:

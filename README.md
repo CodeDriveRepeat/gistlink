@@ -23,8 +23,13 @@ Codec2 voice and the Rust fast path are optional extras.
 Every number in this README is measured by a script in this repository, and
 the comparisons include the cases where GistLink loses.
 
-**GitHub**: [github.com/tomblanchard312/gistlink](https://github.com/tomblanchard312/gistlink)
+**GitHub**: [github.com/CodeDriveRepeat/gistlink](https://github.com/CodeDriveRepeat/gistlink)
 **License**: MIT with an attribution requirement. See [LICENSE](LICENSE).
+
+**Website**: [codedriverepeat.github.io/gistlink](https://codedriverepeat.github.io/gistlink/)
+
+See [deployment security](SECURITY.md) before decoding untrusted traffic or
+using the command path with operational hardware.
 
 ## Documentation
 
@@ -36,6 +41,9 @@ the comparisons include the cases where GistLink loses.
 | [CHANGELOG.md](CHANGELOG.md) | What changed and why |
 | [RELEASE_NOTES.md](RELEASE_NOTES.md) | This release: scope, compatibility, known limits |
 
+The [production readiness review](docs/PRODUCTION_READINESS.md) records
+verified fixes and the remaining deployment gates.
+
 ## Install
 
 ```bash
@@ -43,7 +51,7 @@ pip install gistlink            # core, no dependencies
 pip install gistlink[rs]        # + Reed-Solomon (reedsolo)
 pip install gistlink[dict]      # + mission dictionaries (zstandard)
 pip install gistlink[voice]     # + Codec2 voice (pycodec2, numpy)
-pip install gistlink[fast]      # + Rust extension and zstd
+pip install gistlink[fast]      # + zstd (build Rust extension separately)
 pip install gistlink[all]       # everything
 ```
 
@@ -479,8 +487,8 @@ truncated.
 
 `gistlink_native/` holds an optional PyO3 extension implementing the telemetry,
 binary-float and text transforms with zstd. Build it with
-`maturin build --release` inside that directory and install the wheel, or use
-the `fast` extra. Without it everything still works in pure Python.
+`maturin build --release` inside that directory and install the wheel. The `fast` extra installs the Python zstd binding; it
+does not install the extension. Without it everything still works in pure Python.
 
 Speedups depend on your machine and data; run `python benchmarks/rust_vs_python_benchmark.py`
 to measure yours rather than relying on a number in a README. The benchmark
@@ -490,13 +498,14 @@ reports per-dataset timings, ratios and an average speedup.
 
 ```bash
 pip install pytest reedsolo numpy
-python -m pytest tests            # 301 passed, 19 skipped without the Rust extension
-python -m flake8 gistlink/ tests/ *.py --config=setup.cfg
+python -m pytest tests
+python -m flake8 gistlink/ tests/ benchmarks/ --config=setup.cfg
 ```
 
-The skipped tests are the Rust extension suite; they run in CI, where the
-wheel is built, and CI additionally asserts that the fast path is actually
-selected rather than silently falling back.
+Tests for optional dependencies skip when those dependencies are absent. CI
+builds the Rust extension and asserts that its fast path is selected, and
+separately runs the core suite without extras. Voice integration still needs
+validation with Codec2 installed.
 
 Wire-format stability is pinned by `tests/test_vectors.py`, whose Reed-Solomon
 vectors were produced by an independent implementation. CCSDS conformance is
@@ -515,7 +524,7 @@ covered by `tests/test_ccsds.py`.
 
 ## Repository and license
 
-**GitHub**: [github.com/tomblanchard312/gistlink](https://github.com/tomblanchard312/gistlink)
+**GitHub**: [github.com/CodeDriveRepeat/gistlink](https://github.com/CodeDriveRepeat/gistlink)
 
 MIT License with an attribution requirement: any use, distribution or
 derivative work must include a clear and prominent attribution to the original

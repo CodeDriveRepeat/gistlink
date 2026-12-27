@@ -144,7 +144,10 @@ class PersistentReplayGuard(ReplayGuard):
                 f"backup, or recreate it deliberately with the last counter "
                 f"you know was accepted."
             ) from exc
-        if not isinstance(state, dict) or "links" not in state:
+        if (not isinstance(state, dict)
+                or type(state.get("version")) is not int
+                or state["version"] != self.FORMAT_VERSION
+                or not isinstance(state.get("links"), dict)):
             raise ReplayStateError(
                 f"replay state at {self._path!r} is not an GistLink replay "
                 f"state file"
@@ -163,8 +166,10 @@ class PersistentReplayGuard(ReplayGuard):
         links = state.get("links", {})
         if not isinstance(links, dict):
             raise ReplayStateError(f"replay state at {self._path!r} is malformed")
+        if require_existing and self._link_id not in links:
+            raise ReplayStateError(f"no replay state for link {self._link_id!r}")
         value = links.get(self._link_id, -1)
-        if not isinstance(value, int) or isinstance(value, bool):
+        if type(value) is not int or not -1 <= value <= COUNTER_MAX:
             raise ReplayStateError(
                 f"replay state for link {self._link_id!r} is not an integer"
             )
@@ -211,14 +216,11 @@ class PersistentReplayGuard(ReplayGuard):
     @staticmethod
     def _fsync_directory(directory: str) -> None:
         """Make the rename itself durable. Not supported on Windows."""
-        try:
-            fd = os.open(directory, os.O_RDONLY)
-        except OSError:
+        if os.name == "nt":
             return
+        fd = os.open(directory, os.O_RDONLY)
         try:
             os.fsync(fd)
-        except OSError:
-            pass
         finally:
             os.close(fd)
 

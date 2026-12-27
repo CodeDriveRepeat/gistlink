@@ -2,6 +2,10 @@
 name = "gistlink_native"
 version = "0.1.0"
 edition = "2021"
+license-file = "LICENSE"
+readme = "README.md"
+description = "Optional native compression transforms for GistLink"
+repository = "https://github.com/CodeDriveRepeat/gistlink"
 
 [lib]
 name = "gistlink_native"

@@ -102,7 +102,7 @@ pip install gistlink            # core, no dependencies
 pip install gistlink[rs]        # + Reed-Solomon
 pip install gistlink[dict]      # + mission dictionaries
 pip install gistlink[voice]     # + Codec2 voice
-pip install gistlink[fast]      # + Rust extension and zstd
+pip install gistlink[fast]      # + zstd (build Rust extension separately)
 pip install gistlink[all]
 ```
 
@@ -119,9 +119,17 @@ Python 3.9 through 3.13, tested on the 3.9-3.12 matrix in CI.
 * The wheel installs into a clean virtual environment and the `gistlink`
   console script runs.
 
+## Current hardening
+
+The production-readiness changes are recorded in
+[docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md). CLI recovery
+commands now exit nonzero for incomplete or failed decodes. Existing output
+files are replaced atomically only after a successful write.
+
 ## Scope and limits
 
-Read these before relying on it.
+Read these before relying on it. Also read [SECURITY.md](SECURITY.md): untrusted
+decoding requires process-level memory and CPU limits.
 
 1. **No ground-station interop test has been run.** CCSDS conformance is
    verified against the published standards, the libfec parameters, and an

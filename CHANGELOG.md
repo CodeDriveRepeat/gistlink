@@ -1,3 +1,20 @@
+# Unreleased production hardening
+
+- Reject invalid fountain headers and unsupported compressed-container versions.
+- Choose the atom version and replicated header together by majority vote.
+- Reject corrupt compressed payloads instead of returning encoded bytes; verify
+  declared lengths for exact text and passthrough transforms.
+- Preserve irregular capitalization in native text compression, reject empty
+  native telemetry instead of panicking, and re-enable native text tests.
+- Validate replay-state versions, link maps and counter ranges; require the named
+  link in strict mode and propagate POSIX directory-sync failures.
+- Return failed CLI recovery as a nonzero exit status and replace binary output
+  atomically. Validate simulated packet-loss probabilities.
+- Repair platform wheel targets, use `maturin sdist`, build the core distribution,
+  flatten downloaded release artifacts, and test the core without extras in CI.
+- Correct package URLs and license metadata, include native attribution, and add
+  the GitHub Pages site and deployment security guidance.
+
 # Changelog
 
 ## 2.0.0 — renamed to GistLink

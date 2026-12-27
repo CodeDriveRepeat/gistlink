@@ -1,6 +1,8 @@
 import argparse
 import json
 import sys
+import os
+import tempfile
 from .codec import (
     header_redundancy_for,
     pack_message,
@@ -58,11 +60,17 @@ def read_json(path):
 
 
 def write_bin(path, b: bytes):
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, temporary = tempfile.mkstemp(dir=directory, prefix=".gistlink-")
     try:
-        with open(path, "wb") as f:
-            f.write(b)
-    except Exception as e:
-        raise IOError(f"Error writing {path}: {e}")
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(b)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def read_bin(path):
@@ -108,14 +116,17 @@ def cmd_unpack(args):
                 file=sys.stderr,
             )
         print_json(result)
+        return 0 if result.get("complete") else 1
     except Exception as e:
-        print(f"Error unpacking stream: {e}")
+        print(f"Error unpacking stream: {e}", file=sys.stderr)
         return 1
     return 0
 
 
 def cmd_simulate(args):
     try:
+        if not 0 <= args.drop <= 1:
+            raise ValueError("drop must be between 0 and 1")
         data = read_bin(args.input)
         atom_size = 32
         out = bytearray()
@@ -191,11 +202,11 @@ def cmd_unpack_voice(args):
         result = unpack_stream(read_bin(args.input))
         if not result.get("complete"):
             print_json({"error": "incomplete", "gist": result.get("gist", {})})
-            return 0
+            return 1
         msg = result.get("message")
         if not isinstance(msg, dict) or msg.get("type") != "VOICE":
             print_json(result)
-            return 0
+            return 1
         data = msg.get("bytes", b"")
         decode_bitstream_to_wav(data, args.output)
         print(f"Decoded VOICE to WAV: {args.output}")
@@ -325,6 +336,7 @@ def cmd_unpack_file(args):
         summary = {k: v for k, v in result.items() if k != "data"}
         summary["recovered_bytes"] = len(data) if data is not None else 0
         print_json(summary)
+        return 0 if result.get("complete") and data is not None else 1
     except Exception as e:
         print(f"Error unpacking compressed stream: {e}")
         return 1
@@ -367,6 +379,7 @@ def cmd_unwrap_sp(args):
             print(f"Error: {result['error']}")
             return 1
         print_json(result)
+        return 0 if result.get("complete") else 1
     except Exception as e:
         print(f"Error unwrapping Space Packet: {e}")
         return 1
@@ -418,6 +431,7 @@ def cmd_decode_rs(args):
             "codeword_size": CODEWORD_SIZE[args.e],
         }
         print_json(stats)
+        return 1 if n_uncorrectable else 0
     except Exception as exc:
         print(f"Error decoding RS stream: {exc}")
         return 1
@@ -458,6 +472,7 @@ def cmd_deframe_tm(args):
         result = unpack_frames_tm(wire, randomise=not args.no_randomise)
 
         print_json(result)
+        return 0 if result.get("complete") else 1
     except Exception as exc:
         print(f"Error deframing TM stream: {exc}")
         return 1

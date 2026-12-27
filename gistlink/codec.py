@@ -628,7 +628,7 @@ def unpack_stream(
         total_atoms = total
         if typ == HEADER_GIST:
             atom_version = version
-            header_candidates.append(payload)
+            header_candidates.append((version, payload))
         elif typ == FOUNTAIN_PACKET:
             fountain_atoms.append(payload)
         elif typ == DICT_UPDATE:
@@ -642,7 +642,7 @@ def unpack_stream(
     # The header is replicated, so take the copy the majority agree on rather
     # than whichever arrived first: one corrupt copy that slipped past its
     # CRC-8 then loses the vote instead of deciding how the payload is read.
-    header_atom = _majority(header_candidates)
+    atom_version, header_atom = _majority(header_candidates)
     compression_atom = _majority(dict_candidates) if dict_candidates else None
 
     K = header_atom[0] | (header_atom[1] << 8)
@@ -652,6 +652,13 @@ def unpack_stream(
     # Calculate how many bytes the gist bits actually occupy
     gist_bytes_needed = (gist_bits + 7) // 8
     gist_bytes = header_atom[11 : 11 + min(gist_bytes_needed, GIST_ROOM)]
+
+    if atom_version not in (1, 2):
+        return {"error": "unsupported atom version", "complete": False}
+    if K < 1 or symbol_size != SYMBOL_SIZE or not (0 < payload_len <= K * symbol_size):
+        return {"error": "invalid fountain header", "complete": False}
+    if gist_bits != 33 or gist_bytes_needed > GIST_ROOM:
+        return {"error": "invalid gist length", "complete": False}
 
     gist = parse_gist(gist_bytes, gist_bits)
 

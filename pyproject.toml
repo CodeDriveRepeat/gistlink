@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "gistlink"
 version = "2.0.0"
 description = "Loss-tolerant messaging for one-way links, where the gist arrives first"
 readme = "README.md"
-license = { text = "MIT" }
+license = "LicenseRef-MIT-with-Attribution"
+license-files = ["LICENSE"]
 authors = [
     { name = "Tom Blanchard", email = "tomblanchard312@users.noreply.github.com" }
 ]
@@ -18,10 +19,9 @@ keywords = [
     "reed-solomon", "deep-space", "erasure-coding", "lossy-links", "lora",
 ]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Telecommunications Industry",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
@@ -36,7 +36,7 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = { find = { exclude = ["gistlink_native*", "tests*", "benchmarks*", "docs*", "examples*"] } }
+packages = { find = { include = ["gistlink", "gistlink.*"] } }
 
 [tool.setuptools.package-data]
 gistlink = ["py.typed"]
@@ -57,11 +57,11 @@ all   = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/tomblanchard312/gistlink"
-Repository = "https://github.com/tomblanchard312/gistlink"
-Changelog = "https://github.com/tomblanchard312/gistlink/blob/main/CHANGELOG.md"
-Specification = "https://github.com/tomblanchard312/gistlink/blob/main/docs/FORMAT.md"
-Issues = "https://github.com/tomblanchard312/gistlink/issues"
+Homepage = "https://codedriverepeat.github.io/gistlink/"
+Repository = "https://github.com/CodeDriveRepeat/gistlink"
+Changelog = "https://github.com/CodeDriveRepeat/gistlink/blob/main/CHANGELOG.md"
+Specification = "https://github.com/CodeDriveRepeat/gistlink/blob/main/docs/FORMAT.md"
+Issues = "https://github.com/CodeDriveRepeat/gistlink/issues"
 
 [project.scripts]
 gistlink = "gistlink.cli:main"

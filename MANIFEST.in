@@ -1,0 +1,3 @@
+include CHANGELOG.md RELEASE_NOTES.md SECURITY.md
+recursive-include docs *.md
+recursive-include examples *.py *.json

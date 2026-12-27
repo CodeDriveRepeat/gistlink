@@ -213,7 +213,6 @@ class TestBinaryFloatCompression:
 class TestTextCompression:
     """Test text compression/decompression."""
 
-    @pytest.mark.skip(reason="Text compression tokenization needs Rust rebuild")
     def test_text_basic_compression(self):
         """Test basic text compression with abbreviations."""
         text = b"satellite battery temperature nominal"
@@ -223,7 +222,6 @@ class TestTextCompression:
 
         assert decompressed == text
 
-    @pytest.mark.skip(reason="Text compression tokenization needs Rust rebuild")
     def test_text_mixed_case(self):
         """Test text with mixed case abbreviations."""
         text = b"Satellite BATTERY Temperature NOMINAL"
@@ -233,7 +231,6 @@ class TestTextCompression:
 
         assert decompressed == text
 
-    @pytest.mark.skip(reason="Text compression tokenization needs Rust rebuild")
     def test_text_no_abbreviations(self):
         """Test text without abbreviations."""
         text = b"Hello world this is a test message"
@@ -243,7 +240,6 @@ class TestTextCompression:
 
         assert decompressed == text
 
-    @pytest.mark.skip(reason="Text compression tokenization needs Rust rebuild")
     def test_text_with_punctuation(self):
         """Test text with punctuation."""
         text = b"satellite, battery; temperature: nominal!"
@@ -296,7 +292,6 @@ class TestCrossCompatibility:
         result = np.frombuffer(rust_decomp, dtype=np.float32)
         np.testing.assert_array_equal(data, result)
 
-    @pytest.mark.skip(reason="Text compression tokenization needs Rust rebuild")
     def test_text_rust_python_compatibility(self):
         """Test text compression Rust/Python compatibility."""
         text = b"nominal satellite battery temperature"

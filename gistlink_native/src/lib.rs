@@ -11,7 +11,7 @@ fn compress_telemetry(py: Python, data: &[u8], channels: usize) -> PyResult<Py<P
     if data.len() % 4 != 0 {
         return Err(PyValueError::new_err("Data length must be multiple of 4 for float32"));
     }
-    if channels == 0 {
+    if channels == 0 || data.is_empty() {
         return Err(PyValueError::new_err("Channels must be > 0"));
     }
     
@@ -89,7 +89,7 @@ fn decompress_telemetry(py: Python, payload_bytes: &[u8], original_length: usize
     if original_length % 4 != 0 {
         return Err(PyValueError::new_err("Original length must be multiple of 4"));
     }
-    if channels == 0 {
+    if channels == 0 || original_length == 0 {
         return Err(PyValueError::new_err("Channels must be > 0"));
     }
     
@@ -260,9 +260,18 @@ fn compress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
         if token_str.chars().all(|c| c.is_alphabetic()) {
             let lower = token_str.to_lowercase();
             if abbrevs.contains_key(lower.as_str()) {
-                let flag = if token_str.chars().next().unwrap().is_uppercase() {
-                    if token_str.chars().all(|c| c.is_uppercase()) { 2 } else { 1 }
-                } else { 0 };
+                let mut letters = token_str.chars();
+                let first = letters.next().unwrap();
+                let flag = if token_str.chars().all(|c| c.is_lowercase()) {
+                    0
+                } else if token_str.chars().all(|c| c.is_uppercase()) {
+                    2
+                } else if first.is_uppercase() && letters.all(|c| c.is_lowercase()) {
+                    1
+                } else {
+                    out_parts.push(token_str.to_string());
+                    continue;
+                };
                 out_parts.push(format!("{}{:02x}{}", marker, abbrev_to_id[lower.as_str()], flag));
                 continue;
             }
