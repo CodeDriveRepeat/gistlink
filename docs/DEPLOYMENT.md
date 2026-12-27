@@ -86,6 +86,10 @@ restart and a repeated command before resuming operations.
 
 ## Qualification and release
 
+The default [receiver qualification baseline](QUALIFICATION.md) is Ubuntu 24.04
+x86-64 with GNU Radio/gr-satellites. The RF bench reference is a UHD-supported
+USRP B210; physical RF acceptance remains separate.
+
 CI covers Python 3.9–3.13, a no-extras install, Windows/macOS runtime tests,
 Codec2, the independent `spacepackets` parser, and the native libfec CCSDS
 RS(255,223) implementation. Tests exchange data in both encoder/decoder

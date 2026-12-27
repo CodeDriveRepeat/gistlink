@@ -131,10 +131,11 @@ files are replaced atomically only after a successful write.
 Read these before relying on it. Also read [SECURITY.md](SECURITY.md): untrusted
 decoding requires process-level memory and CPU limits.
 
-1. **Software-layer interoperability is tested**, including independent
-   space-packet parsing and native libfec CCSDS correction. A full COSMOS,
-   OpenMCT or gr-satellites receiver/radio loopback has not been qualified.
-   Test the actual ground-station chain before operational deployment.
+1. **Software receiver interoperability is tested**, including independent
+   space-packet parsing, native libfec CCSDS correction, and the actual
+   GNU Radio/gr-satellites synchronization, descrambling and FEC chain.
+   See [receiver qualification](docs/QUALIFICATION.md). RF demodulation and
+   physical hardware acceptance remain open before operational deployment.
 2. **CCSDS framing gives transport compatibility, not end-to-end decoding.** A
    ground station will synchronise, derandomise, check the FECF and route by
    APID without custom code. It will not understand the GistLink atoms inside;
