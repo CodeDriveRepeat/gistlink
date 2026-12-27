@@ -249,3 +249,9 @@ def test_cli_and_framing_input_limits(tmp_path):
         cli.read_bin(path, limit=64)
     with pytest.raises(DecodeLimitError):
         tmframe.decode_frames(b"x" * (MAX_INPUT_BYTES + 1))
+
+
+def test_encoder_never_emits_an_over_budget_container(monkeypatch):
+    monkeypatch.setattr(compress, "MAX_INPUT_BYTES", 32)
+    with pytest.raises(DecodeLimitError):
+        compress.compress(bytes(range(64)), "IMAGE")

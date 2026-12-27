@@ -646,6 +646,7 @@ def compress(
         # trained on. When the bet is wrong the dictionary makes things bigger,
         # so both encodings are produced and the smaller one is sent. Supplying
         # a dictionary can therefore never cost you bytes.
+        check_size(len(dict_stream), MAX_INPUT_BYTES)
         return dict_stream
 
     header = (
@@ -654,7 +655,9 @@ def compress(
         + _pack_u32(len(data))
         + bytes([channels, entropy_coder])
     )
-    return header + payload
+    stream = header + payload
+    check_size(len(stream), MAX_INPUT_BYTES)
+    return stream
 
 
 def _parse_header(data: bytes) -> tuple[int, int, int, int, int, bytes]:

@@ -103,6 +103,9 @@ fn compress_telemetry(py: Python, data: &[u8], channels: usize) -> PyResult<Py<P
     let compressed = zstd::encode_all(&payload[..], 9)
         .map_err(|e| PyValueError::new_err(format!("zstd compression failed: {}", e)))?;
     
+    if compressed.len() > MAX_INPUT {
+        return Err(PyValueError::new_err("encoded input size limit exceeded"));
+    }
     Ok(PyBytes::new(py, &compressed).unbind())
 }
 
@@ -211,6 +214,9 @@ fn compress_binary_float(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
     let compressed = zstd::encode_all(&reordered[..], 9)
         .map_err(|e| PyValueError::new_err(format!("zstd compression failed: {}", e)))?;
     
+    if compressed.len() > MAX_INPUT {
+        return Err(PyValueError::new_err("encoded input size limit exceeded"));
+    }
     Ok(PyBytes::new(py, &compressed).unbind())
 }
 
@@ -320,6 +326,9 @@ fn compress_text(py: Python, data: &[u8]) -> PyResult<Py<PyBytes>> {
     let compressed = zstd::encode_all(abbr_bytes, 9)
         .map_err(|e| PyValueError::new_err(format!("zstd compression failed: {}", e)))?;
     
+    if compressed.len() > MAX_INPUT {
+        return Err(PyValueError::new_err("encoded input size limit exceeded"));
+    }
     Ok(PyBytes::new(py, &compressed).unbind())
 }
 
