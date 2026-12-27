@@ -22,7 +22,7 @@ The package now identifies as Beta rather than claiming Production/Stable.
 | P2 | Recovery CLI commands could signal success with no recovered message. Binary output writes truncated existing files before completing. | Failed/incomplete recovery returns nonzero; binary output is written to a temporary file and replaced atomically after flush/fsync. Existing output survives a failed replacement. |
 | P2 | Native release workflow used architecture labels as Rust triples, an incorrect sdist command, nested download artifacts, and omitted the core package. | Use platform targets through maturin-action, `maturin sdist`, flattened artifacts and core wheel/sdist builds. Local builds and metadata checks pass; hosted release matrix remains a separate gate. |
 | P2 | Metadata advertised plain MIT despite the attribution clause, referenced an old repository, and allowed unintended package discovery. Native distributions lacked explicit license metadata. | Preserve the original license, use a custom LicenseRef in core metadata, include the native license/readme, update URLs and restrict package discovery to `gistlink`. |
-| P2 | CI did not independently exercise the no-extras install. | Add a core-only job and Python 3.13 to the native test matrix. |
+| P2 | CI did not independently exercise the no-extras install, and Ubuntu latest no longer offered Python 3.9. | Add a core-only job and Python 3.13 to the native test matrix; pin test runners to Ubuntu 22.04 to retain Python 3.9 coverage. |
 
 CLI compatibility change: `unpack`, `unpack-file`, `unpack-voice`, `unwrap-sp` and
 `deframe-tm` now return failure for incomplete recovery; `decode-rs` returns

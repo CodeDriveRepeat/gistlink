@@ -12,6 +12,7 @@
   atomically. Validate simulated packet-loss probabilities.
 - Repair platform wheel targets, use `maturin sdist`, build the core distribution,
   flatten downloaded release artifacts, and test the core without extras in CI.
+  Pin test runners to Ubuntu 22.04, which provides the supported Python 3.9.
 - Correct package URLs and license metadata, include native attribution, and add
   the GitHub Pages site and deployment security guidance.
 
